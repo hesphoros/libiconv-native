@@ -55,7 +55,7 @@
       <DisableSpecificWarnings>4996;4244;4267;4018;4311;4090;4005</DisableSpecificWarnings>
     </ClCompile>
     <Link>
-      <AdditionalDependencies>$(OutDir)charset.lib;kernel32.lib;user32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>kernel32.lib;user32.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <ImportLibrary>$(OutDir)iconv.lib</ImportLibrary>
       <ProgramDataBaseFile>$(OutDir)iconv.pdb</ProgramDataBaseFile>
@@ -75,7 +75,7 @@
       <DisableSpecificWarnings>4996;4244;4267;4018;4311;4090;4005</DisableSpecificWarnings>
     </ClCompile>
     <Link>
-      <AdditionalDependencies>$(OutDir)charset.lib;kernel32.lib;user32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>kernel32.lib;user32.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <GenerateDebugInformation>false</GenerateDebugInformation>
       <ImportLibrary>$(OutDir)iconv.lib</ImportLibrary>
       <ProgramDataBaseFile>$(OutDir)iconv.pdb</ProgramDataBaseFile>
@@ -85,17 +85,14 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="..\..\lib\iconv.c" />
+    <ClCompile Include="..\..\libcharset\lib\localcharset.c">
+      <PreprocessorDefinitions>WINDOWS_NATIVE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="generated\config.h" />
     <ClInclude Include="generated\iconv.h" />
     <ClInclude Include="generated\localcharset.h" />
-  </ItemGroup>
-  <ItemGroup>
-    <ProjectReference Include="charset.vcxproj">
-      <Project>{85C096FE-1657-348F-A900-329360AFECF3}</Project>
-      <Name>charset</Name>
-    </ProjectReference>
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
