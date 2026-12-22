@@ -1,0 +1,110 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: ${{ matrix.name }}-${{ matrix.linkage }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows-x64-msvc,   os: windows-latest, linkage: static, shared: OFF, arch: "-A x64" }
+          - { name: windows-x64-msvc,   os: windows-latest, linkage: shared, shared: ON,  arch: "-A x64" }
+          - { name: windows-x86-msvc,   os: windows-latest, linkage: static, shared: OFF, arch: "-A Win32" }
+          - { name: windows-x86-msvc,   os: windows-latest, linkage: shared, shared: ON,  arch: "-A Win32" }
+          - { name: windows-arm64-msvc, os: windows-latest, linkage: static, shared: OFF, arch: "-A ARM64", cross: true }
+          - { name: windows-arm64-msvc, os: windows-latest, linkage: shared, shared: ON,  arch: "-A ARM64", cross: true }
+          - { name: linux-x64-gcc,      os: ubuntu-latest,  linkage: static, shared: OFF }
+          - { name: linux-x64-gcc,      os: ubuntu-latest,  linkage: shared, shared: ON }
+          - { name: linux-arm64-gcc,    os: ubuntu-24.04-arm, linkage: static, shared: OFF }
+          - { name: linux-arm64-gcc,    os: ubuntu-24.04-arm, linkage: shared, shared: ON }
+          - { name: macos-arm64-clang,  os: macos-latest,   linkage: static, shared: OFF }
+          - { name: macos-arm64-clang,  os: macos-latest,   linkage: shared, shared: ON }
+    defaults:
+      run:
+        shell: bash
+    env:
+      PREFIX: ${{ github.workspace }}/install
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        run: >
+          cmake -S . -B build ${{ matrix.arch }}
+          -DCMAKE_BUILD_TYPE=Release
+          -DBUILD_SHARED_LIBS=${{ matrix.shared }}
+          -DCMAKE_INSTALL_PREFIX="$PREFIX"
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: Install
+        run: cmake --install build --config Release
+
+      - name: Verify install layout
+        run: |
+          find "$PREFIX" -type f | sort
+          fail=0
+          if find "$PREFIX" -name 'localcharset.h' | grep -q .; then
+            echo "::error::localcharset.h must not be installed"; fail=1
+          fi
+          if find "$PREFIX" \( -iname '*charset*.a' -o -iname '*charset*.lib' -o -iname '*charset*.so*' -o -iname '*charset*.dll' -o -iname '*charset*.dylib' \) | grep -q .; then
+            echo "::error::standalone charset library must not be installed"; fail=1
+          fi
+          if grep -rq 'charset' "$PREFIX"/lib*/cmake/iconv/; then
+            grep -rn 'charset' "$PREFIX"/lib*/cmake/iconv/
+            echo "::error::exported CMake targets must not reference charset"; fail=1
+          fi
+          if ! grep -rq 'Iconv::Iconv' "$PREFIX"/lib*/cmake/iconv/iconvTargets.cmake; then
+            echo "::error::Iconv::Iconv target not exported"; fail=1
+          fi
+          exit $fail
+
+      - name: Downstream consumer test
+        run: |
+          cmake -S tests/downstream -B build-downstream ${{ matrix.arch }} \
+            -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$PREFIX"
+          cmake --build build-downstream --config Release
+
+      - name: Run downstream test
+        if: ${{ !matrix.cross }}
+        run: |
+          export PATH="$PREFIX/bin:$PATH"
+          export LD_LIBRARY_PATH="$PREFIX/lib:$LD_LIBRARY_PATH"
+          export DYLD_LIBRARY_PATH="$PREFIX/lib:$DYLD_LIBRARY_PATH"
+          ctest --test-dir build-downstream -C Release --output-on-failure
+
+      - name: Package
+        run: |
+          name=libiconv-${{ matrix.name }}-${{ matrix.linkage }}
+          cmake -E chdir "$PREFIX" cmake -E tar cf "${{ github.workspace }}/$name.zip" --format=zip .
+          echo "PKG=$name" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.PKG }}
+          path: ${{ env.PKG }}.zip
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${GITHUB_REF_NAME}" dist/*.zip --repo "$GITHUB_REPOSITORY" --generate-notes

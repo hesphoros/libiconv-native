@@ -497,17 +497,14 @@ set(LIBCHARSET_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/libcharset/lib/localcharset.c
 )
 
-# Build charset as a static library that gets linked into iconv
-add_library(charset STATIC ${LIBCHARSET_SOURCES})
+# libcharset object library (internal implementation, compiled into iconv)
+add_library(charset OBJECT ${LIBCHARSET_SOURCES})
 
 target_include_directories(charset
     PRIVATE
         ${CMAKE_CURRENT_BINARY_DIR}/lib
         ${CMAKE_CURRENT_BINARY_DIR}/libcharset/include
         ${CMAKE_CURRENT_SOURCE_DIR}/libcharset/include
-    PUBLIC
-        $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/libcharset/include>
-        $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
 )
 
 target_compile_definitions(charset PRIVATE
@@ -521,7 +518,7 @@ if(WIN32)
 endif()
 
 set_target_properties(charset PROPERTIES
-    OUTPUT_NAME charset
+    POSITION_INDEPENDENT_CODE ON
 )
 
 # Symbol visibility for embed mode (static builds)
@@ -561,17 +558,22 @@ target_compile_definitions(iconv PRIVATE
     NO_XMALLOC
     IN_LIBRARY
     LIBDIR="${CMAKE_INSTALL_FULL_LIBDIR}"
-    $<$<BOOL:${BUILD_SHARED_LIBS}>:LIBICONV_DLL>
     $<$<BOOL:${BUILD_SHARED_LIBS}>:DLL_EXPORT>
     $<$<BOOL:${ICONV_ENABLE_EXTRA}>:ENABLE_EXTRA=1>
 )
 
-target_link_libraries(iconv PRIVATE charset)
+target_sources(iconv PRIVATE $<TARGET_OBJECTS:charset>)
+
+# Consumers of the DLL need LIBICONV_DLL so iconv.h uses __declspec(dllimport)
+if(BUILD_SHARED_LIBS)
+    target_compile_definitions(iconv PUBLIC LIBICONV_DLL)
+endif()
 
 set_target_properties(iconv PROPERTIES
     VERSION ${PROJECT_VERSION}
     SOVERSION ${PROJECT_VERSION_MAJOR}
     OUTPUT_NAME iconv
+    EXPORT_NAME Iconv
 )
 
 # Symbol visibility for embed mode (static builds)
@@ -590,7 +592,7 @@ add_library(Iconv::Iconv ALIAS iconv)
 # ==============================================================================
 
 # Install targets
-install(TARGETS iconv charset
+install(TARGETS iconv
     EXPORT iconvTargets
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
@@ -602,9 +604,6 @@ install(FILES ${CMAKE_CURRENT_BINARY_DIR}/include/iconv.h
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
 )
 
-install(FILES ${CMAKE_CURRENT_BINARY_DIR}/libcharset/include/localcharset.h
-    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
-)
 
 # ==============================================================================
 # CMake Package Configuration
@@ -618,22 +617,6 @@ export(EXPORT iconvTargets
     FILE "${CMAKE_CURRENT_BINARY_DIR}/cmake/iconvTargets.cmake"
     NAMESPACE Iconv::
 )
-
-# Create iconvConfig.cmake content directly
-set(ICONV_CONFIG_CONTENT "@PACKAGE_INIT@
-
-include(CMakeFindDependencyMacro)
-
-include(\"\${CMAKE_CURRENT_LIST_DIR}/iconvTargets.cmake\")
-
-check_required_components(iconv)
-
-if(NOT TARGET Iconv::Iconv)
-    add_library(Iconv::Iconv ALIAS iconv)
-endif()
-")
-
-file(WRITE "${CMAKE_CURRENT_SOURCE_DIR}/cmake/iconvConfig.cmake.in" "${ICONV_CONFIG_CONTENT}")
 
 configure_package_config_file(
     "${CMAKE_CURRENT_SOURCE_DIR}/cmake/iconvConfig.cmake.in"
