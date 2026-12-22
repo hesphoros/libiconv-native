@@ -34,7 +34,6 @@ cmake --build build --config Release
 直接用对应版本的 Visual Studio 打开 `libiconv.sln` 即可构建。
 
 **输出文件：**
-- `charset.lib` - 静态库
 - `iconv.dll` / `iconv.lib` - 动态库及导入库
 
 ### Linux / macOS
