@@ -34,7 +34,7 @@ jobs:
       PREFIX: ${{ github.workspace }}/install
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Configure
         run: >
@@ -88,7 +88,7 @@ jobs:
           cmake -E chdir "$PREFIX" cmake -E tar cf "${{ github.workspace }}/$name.zip" --format=zip .
           echo "PKG=$name" >> "$GITHUB_ENV"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: ${{ env.PKG }}
           path: ${{ env.PKG }}.zip
@@ -100,7 +100,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v5
         with:
           path: dist
           merge-multiple: true
